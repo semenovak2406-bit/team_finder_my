@@ -75,13 +75,16 @@
             a.id = `participant-${userId}`;
             a.innerHTML = `
               <div class="participant-item">
-                <img src="${userAvatar}" alt="Аватар" class="participant-avatar">
+                <img alt="Аватар" class="participant-avatar">
                 <div class="participant-info">
-                  <span class="participant-name">${userName}</span>
+                  <span class="participant-name"></span>
                   <span class="participant-role">Участник</span>
                 </div>
               </div>
             `;
+
+            a.querySelector(".participant-avatar").src = userAvatar;
+            a.querySelector(".participant-name").textContent = userName;
             participantsList.appendChild(a);
 
             participantsCount.textContent = parseInt(participantsCount.textContent) + 1;

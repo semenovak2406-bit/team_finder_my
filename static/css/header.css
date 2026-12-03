@@ -165,3 +165,23 @@
   opacity: 1;
   pointer-events: auto;
 }
+
+@media (max-width: 900px) {
+    .header-content {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+    }
+
+    .user-actions {
+        flex-wrap: wrap;
+    }
+
+    .username {
+        display: none;
+    }
+
+    .nav-link {
+        white-space: nowrap;
+    }
+}

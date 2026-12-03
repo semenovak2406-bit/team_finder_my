@@ -23,10 +23,7 @@
             card.remove();
 
             if (document.querySelectorAll(".project-card").length === 0) {
-              const emptyBlock = document.querySelector("#empty-favorite-template");
-              if (emptyBlock) {
-                emptyBlock.style.display = "block";
-              }
+                window.location.reload();
             }
           } else {
             if (isFav) {

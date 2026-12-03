@@ -1,0 +1,21 @@
+{% if page_obj.has_other_pages %}
+    <div class="pagination">
+        {% if page_obj.has_previous %}
+            <a class="white-button"
+               href="?{{ query_prefix }}page={{ page_obj.previous_page_number }}">
+                Назад
+            </a>
+        {% endif %}
+
+        <span>
+            {{ page_obj.number }} из {{ page_obj.paginator.num_pages }}
+        </span>
+
+        {% if page_obj.has_next %}
+            <a class="white-button"
+               href="?{{ query_prefix }}page={{ page_obj.next_page_number }}">
+                Далее
+            </a>
+        {% endif %}
+    </div>
+{% endif %}

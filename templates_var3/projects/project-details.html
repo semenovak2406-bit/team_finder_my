@@ -27,6 +27,7 @@
                 </div>
             </a>
             <div class="project-card-header-right">
+                {% include 'includes/favorite-button.html' %}
                 <span class="project-status-black">
                     {% if project.status == "open" %}
                         Открыт
@@ -67,7 +68,7 @@
                     </button>
                 {% endif %}
             {% else %}
-                {% if user.is_authenticated %}
+                {% if user.is_authenticated and project.status == "open" %}
                     <button id="participate-btn" class="black-button"
                             data-project="{{ project.id }}"
                             data-user-id="{{ request.user.id }}"
@@ -134,5 +135,6 @@
         </div>
     </div>
 </div>
+{% include 'includes/project-fav-toggle.js' %}
 {% endblock %}
 {% endwith %}

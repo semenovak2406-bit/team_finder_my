@@ -1,0 +1,9 @@
+{% if request.user.is_authenticated %}
+    <button type="button"
+            class="project-fav-icon {% if request.user in project.favorites.all %}favorite{% else %}not-favorite{% endif %}"
+            data-project-id="{{ project.id }}"
+            data-fav="{% if request.user in project.favorites.all %}true{% else %}false{% endif %}"
+            aria-label="Избранное">
+        {% include 'includes/svg/heart.html' %}
+    </button>
+{% endif %}
