@@ -8,16 +8,18 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.password_validation import validate_password
 
+from team_finder.constants import PHONE_DIGITS_COUNT
+
 from .models import User
 
 
-def clean_github(v):
+def clean_github(value):
     """Примем только ссылки от Гитхаба"""
-    if v:
-        u = urlparse(v)
-        if u.scheme not in ('http', 'https') or u.hostname != 'github.com':
+    if value:
+        user = urlparse(value)
+        if user.scheme not in ('http', 'https') or user.hostname != 'github.com':
             raise forms.ValidationError('Укажите ссылку на github.com.')
-    return v
+    return value
 
 
 class RegisterForm(forms.ModelForm):
@@ -26,47 +28,46 @@ class RegisterForm(forms.ModelForm):
     class Meta:
         model = User
         fields = ['name', 'surname', 'email', 'password']
-        labels = {'name': 'Имя', 'surname': 'Фамилия', 'email': 'Email'}
 
     def clean_password(self):
-        pwd = self.cleaned_data['password']
-        validate_password(pwd)
-        return pwd
+        password = self.cleaned_data['password']
+        validate_password(password)
+        return password
 
     def save(self, commit=True):
-        u = super().save(commit=False)
-        u.set_password(self.cleaned_data['password'])
+        user = super().save(commit=False)
+        user.set_password(self.cleaned_data['password'])
         if commit:
-            u.save()
-        return u
+            user.save()
+        return user
 
 
 class LoginForm(forms.Form):
     email = forms.EmailField(label='Email')
     password = forms.CharField(label='Пароль', widget=forms.PasswordInput)
 
-    def __init__(self, *args, request=None, **kw):
-        super().__init__(*args, **kw)
-        self.req = request
-        self.u = None
+    def __init__(self, *args, request=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.request = request
+        self.user = None
 
     def clean(self):
-        d = super().clean()
-        if 'email' in d and 'password' in d:
-            self.u = authenticate(self.req, username=d['email'],
-                                  password=d['password'])
-            if self.u is None:
+        data = super().clean()
+        if 'email' in data and 'password' in data:
+            self.user = authenticate(
+                self.request,
+                username=data['email'],
+                password=data['password']
+            )
+            if self.user is None:
                 raise forms.ValidationError('Неверный имейл или пароль')
-        return d
+        return data
 
 
 class ProfileForm(forms.ModelForm):
     class Meta:
         model = User
         fields = ['name', 'surname', 'avatar', 'about', 'phone', 'github_url']
-        labels = {'name': 'Имя', 'surname': 'Фамилия', 'avatar': 'Аватар',
-                  'about': 'О себе', 'phone': 'Телефон',
-                  'github_url': 'GitHub'}
         widgets = {
             'avatar': forms.FileInput(
                 attrs={'accept': 'image/*'}
@@ -74,15 +75,25 @@ class ProfileForm(forms.ModelForm):
         }
 
     def clean_phone(self):
-        v = (self.cleaned_data['phone'] or '').strip()
-        if not v:
-            return None
-        if not re.fullmatch(r'(?:8|\+7)\d{10}', v):
-            raise forms.ValidationError('Формат: 8XXXXXXXXXX или +7XXXXXXXXXX.')
-        v = '+7' + v[-10:]
-        if User.objects.filter(phone=v).exclude(pk=self.instance.pk).exists():
+        phone = (self.cleaned_data['phone'] or '').strip()
+
+        if not phone:
+            return ''
+
+        if not re.fullmatch(rf'(?:8|\+7)\d{{{PHONE_DIGITS_COUNT}}}', phone):
+            raise forms.ValidationError(
+                'Формат: 8XXXXXXXXXX или +7XXXXXXXXXX.'
+            )
+
+        phone = '+7' + phone[-PHONE_DIGITS_COUNT:]
+
+        if User.objects.filter(phone=phone).exclude(
+            pk=self.instance.pk
+        ).exists():
+
             raise forms.ValidationError('Этот номер уже используется.')
-        return v
+
+        return phone
 
     def clean_github_url(self):
         return clean_github(self.cleaned_data['github_url'])

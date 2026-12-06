@@ -9,7 +9,7 @@ urlpatterns = [
     path('favorites/', views.favorite_list, name='favorites'),
     path('skills/', views.skill_search, name='skills'),
     path('<int:pk>/skills/add/', views.skill_add, name='skill_add'),
-    path('<int:pk>/skills/<int:sid>/remove/', views.skill_remove,
+    path('<int:pk>/skills/<int:skill_id>/remove/', views.skill_remove,
          name='skill_remove'),
     path('<int:pk>/edit/', views.project_edit, name='edit'),
     path('<int:pk>/complete/', views.complete, name='complete'),

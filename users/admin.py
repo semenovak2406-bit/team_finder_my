@@ -15,17 +15,21 @@ class UserCreateForm(forms.ModelForm):
         fields = ['email', 'name', 'surname']
 
     def clean(self):
-        d = super().clean()
-        if d.get('password1') != d.get('password2'):
+        cleaned_data = super().clean()
+
+        if cleaned_data.get('password1') != cleaned_data.get('password2'):
             raise forms.ValidationError('Пароли не совпадают.')
-        return d
+
+        return cleaned_data
 
     def save(self, commit=True):
-        u = super().save(commit=False)
-        u.set_password(self.cleaned_data['password1'])
+        user = super().save(commit=False)
+        user.set_password(self.cleaned_data['password1'])
+
         if commit:
-            u.save()
-        return u
+            user.save()
+
+        return user
 
 
 class UserEditForm(forms.ModelForm):
@@ -33,7 +37,22 @@ class UserEditForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = '__all__'
+        fields = [
+            'email',
+            'password',
+            'name',
+            'surname',
+            'avatar',
+            'about',
+            'phone',
+            'github_url',
+            'skills',
+            'is_staff',
+            'is_active',
+            'is_superuser',
+            'groups',
+            'user_permissions',
+        ]
 
 
 @admin.register(User)

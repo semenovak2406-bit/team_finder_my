@@ -1,170 +1,197 @@
 import json
-
+from http import HTTPStatus
 from urllib.parse import urlencode
+
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
+from django.core.exceptions import ValidationError
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
+
+from team_finder.constants import DEFAULT_PAGE, SKILL_SEARCH_LIMIT
+from team_finder.utils import paginate
 
 from .forms import ProjectForm
 from .models import Project, Skill
 
 
-def project_list(req):
-    a = req.GET.get('skill', '').strip()
+def project_list(request):
+    active_skill = request.GET.get('skill', '').strip()
 
-    qs = Project.objects.select_related('owner').prefetch_related(
-        'participants', 'skills', 'favorites').order_by('-created_at', '-id')
-    if a:
-        qs = qs.filter(skills__name=a)
-    pg = Paginator(qs, 12).get_page(req.GET.get('page'))
-    sk = Skill.objects.order_by('name').values_list('name', flat=True)
-    pref = ''
+    queryset = Project.objects.select_related('owner').prefetch_related(
+        'participants', 'skills', 'favorites')
+    if active_skill:
+        queryset = queryset.filter(skills__name=active_skill)
+    page = paginate(queryset, request.GET.get('page', DEFAULT_PAGE))
+    all_skills = Skill.objects.values_list('name', flat=True)
+    query_prefix = ''
 
-    if a:
-        pref = urlencode({'skill': a}) + '&'
-    return render(req, 'projects/project_list.html', {
-        'projects': pg.object_list, 'page_obj': pg,
-        'all_skills': sk, 'active_skill': a,
-        'query_prefix': pref,
+    if active_skill:
+        query_prefix = urlencode({'skill': active_skill}) + '&'
+    return render(request, 'projects/project_list.html', {
+        'projects': page.object_list, 'page_obj': page,
+        'all_skills': all_skills, 'active_skill': active_skill,
+        'query_prefix': query_prefix,
     })
 
 
-def project_detail(req, pk):
-    p = get_object_or_404(Project.objects.select_related('owner')
-                          .prefetch_related('participants', 'skills'), pk=pk)
-    return render(req, 'projects/project-details.html', {'project': p})
+def project_detail(request, pk):
+    project = get_object_or_404(Project.objects.select_related('owner')
+                                .prefetch_related('participants', 'skills'), pk=pk)
+    return render(request, 'projects/project-details.html', {'project': project})
 
 
 @login_required
-def project_create(req):
-    f = ProjectForm(req.POST or None)
-    if req.method == 'POST' and f.is_valid():
-        p = f.save(commit=False)
-        p.owner = req.user
-        p.save()
-        p.participants.add(req.user)
-        return redirect('projects:detail', pk=p.pk)
-    return render(req, 'projects/create-project.html',
-                  {'form': f, 'is_edit': False})
+def project_create(request):
+    form = ProjectForm(request.POST if request.method == 'POST' else None)
+
+    if request.method != 'POST' or not form.is_valid():
+        return render(
+            request,
+            'projects/create-project.html',
+            {'form': form, 'is_edit': False}
+        )
+
+    project = form.save(commit=False)
+    project.owner = request.user
+    project.save()
+    project.participants.add(request.user)
+
+    return redirect('projects:detail', pk=project.pk)
 
 
 @login_required
-def project_edit(req, pk):
-    p = get_object_or_404(Project, pk=pk)
-    if p.owner_id != req.user.pk:
-        return JsonResponse({'error': 'Нет доступа.'}, status=403)
-    f = ProjectForm(req.POST or None, instance=p)
-    if req.method == 'POST' and f.is_valid():
-        f.save()
-        return redirect('projects:detail', pk=p.pk)
-    return render(req, 'projects/create-project.html',
-                  {'form': f, 'is_edit': True})
+def project_edit(request, pk):
+    project = get_object_or_404(Project, pk=pk)
+
+    if project.owner_id != request.user.pk:
+        return JsonResponse(
+            {'error': 'Нет доступа.'},
+            status=HTTPStatus.FORBIDDEN
+        )
+
+    form = ProjectForm(
+        request.POST if request.method == 'POST' else None,
+        instance=project
+    )
+
+    if request.method != 'POST' or not form.is_valid():
+        return render(
+            request,
+            'projects/create-project.html',
+            {'form': form, 'is_edit': True}
+        )
+
+    form.save()
+    return redirect('projects:detail', pk=project.pk)
 
 
 @login_required
 @require_POST
-def complete(req, pk):
-    p = get_object_or_404(Project, pk=pk)
-    if p.owner_id != req.user.pk:
-        return JsonResponse({'error': 'Нет доступа.'}, status=403)
-    p.status = Project.Status.CLOSED
-    p.save(update_fields=['status'])
+def complete(request, pk):
+    project = get_object_or_404(Project, pk=pk)
+    if project.owner_id != request.user.pk:
+        return JsonResponse({'error': 'Нет доступа.'}, status=HTTPStatus.FORBIDDEN)
+    project.status = Project.Status.CLOSED
+    project.save(update_fields=['status'])
     return JsonResponse({'status': 'ok'})
 
 
 @login_required
 @require_POST
-def toggle_participate(req, pk):
-    p = get_object_or_404(Project, pk=pk)
-    if p.owner_id == req.user.pk or p.status == Project.Status.CLOSED:
-        return JsonResponse({'error': 'Участие недоступно.'}, status=403)
-    is_in = p.participants.filter(pk=req.user.pk).exists()
+def toggle_participate(request, pk):
+    project = get_object_or_404(Project, pk=pk)
+    if project.owner_id == request.user.pk or project.status == Project.Status.CLOSED:
+        return JsonResponse({'error': 'Участие недоступно.'}, status=HTTPStatus.FORBIDDEN)
+    is_in = project.participants.filter(pk=request.user.pk).exists()
     if is_in:
-        p.participants.remove(req.user)
+        project.participants.remove(request.user)
     else:
-        p.participants.add(req.user)
+        project.participants.add(request.user)
     return JsonResponse({'status': 'ok', 'participant': not is_in})
 
 
 @login_required
 @require_POST
-def toggle_favorite(req, pk):
-    p = get_object_or_404(Project, pk=pk)
-    is_in = p.favorites.filter(pk=req.user.pk).exists()
+def toggle_favorite(request, pk):
+    project = get_object_or_404(Project, pk=pk)
+    is_in = project.favorites.filter(pk=request.user.pk).exists()
     if is_in:
-        p.favorites.remove(req.user)
+        project.favorites.remove(request.user)
     else:
-        p.favorites.add(req.user)
+        project.favorites.add(request.user)
     return JsonResponse({'status': 'ok', 'favorite': not is_in})
 
 
 @login_required
-def favorite_list(req):
-    qs = req.user.favorite_projects.select_related('owner').prefetch_related(
-        'participants', 'favorites').order_by(
-        '-created_at', '-id')
-    pg = Paginator(qs, 12).get_page(req.GET.get('page'))
-    return render(req, 'projects/favorite_projects.html',
-                  {'projects': pg.object_list, 'page_obj': pg,
+def favorite_list(request):
+    queryset = request.user.favorite_projects.select_related('owner').prefetch_related(
+        'participants', 'favorites')
+    page = paginate(queryset, request.GET.get('page', DEFAULT_PAGE))
+    return render(request, 'projects/favorite_projects.html',
+                  {'projects': page.object_list, 'page_obj': page,
                    'query_prefix': ''})
 
 
 @require_GET
-def skill_search(req):
-    q = req.GET.get('q', '').strip()
+def skill_search(request):
+    query = request.GET.get('q', '').strip()
 
-    if not q:
+    if not query:
         return JsonResponse([], safe=False)
 
-    qs = Skill.objects.filter(name__istartswith=q)
-    qs = qs.order_by('name')[:10]
+    queryset = Skill.objects.filter(name__istartswith=query)
+    queryset = queryset[:SKILL_SEARCH_LIMIT]
 
-    return JsonResponse(list(qs.values('id', 'name')), safe=False)
+    return JsonResponse(list(queryset.values('id', 'name')), safe=False)
 
 
 @login_required
 @require_POST
-def skill_add(req, pk):
-    p = get_object_or_404(Project, pk=pk)
-    if p.owner_id != req.user.pk:
-        return JsonResponse({'error': 'Нет доступа.'}, status=403)
+def skill_add(request, pk):
+    project = get_object_or_404(Project, pk=pk)
+    if project.owner_id != request.user.pk:
+        return JsonResponse({'error': 'Нет доступа.'}, status=HTTPStatus.FORBIDDEN)
     try:
-        d = json.loads(req.body)
+        data = json.loads(request.body)
     except (ValueError, UnicodeDecodeError):
         return HttpResponseBadRequest('Неверный JSON.')
-    if not isinstance(d, dict):
+    if not isinstance(data, dict):
         return HttpResponseBadRequest('Неверный формат данных.')
-    name = str(d.get('name', '')).strip()
-    if d.get('skill_id'):
+    name = str(data.get('name', '')).strip()
+
+    if data.get('skill_id'):
         try:
-            sid = int(d['skill_id'])
+            skill_id = int(data['skill_id'])
         except (ValueError, TypeError):
             return HttpResponseBadRequest('Неверный ID навыка.')
-        s = get_object_or_404(Skill, pk=sid)
-        cr = False
-    elif name and len(name) <= 124:
-        s = Skill.objects.filter(name__iexact=name).first()
-        cr = s is None
-        if cr:
-            s = Skill.objects.create(name=name)
+
+        skill = get_object_or_404(Skill, pk=skill_id)
+        created = False
     else:
-        return HttpResponseBadRequest('Укажите навык.')
-    added = not p.skills.filter(pk=s.pk).exists()
-    p.skills.add(s)
-    return JsonResponse({'skill_id': s.pk, 'id': s.pk,
-                         'name': s.name, 'created': cr, 'added': added})
+        try:
+            name = Skill._meta.get_field('name').clean(name, None)
+        except ValidationError:
+            return HttpResponseBadRequest('Некорректное название навыка.')
+
+        skill, created = Skill.objects.get_or_create(
+            name__iexact=name,
+            defaults={'name': name}
+        )
+    added = not project.skills.filter(pk=skill.pk).exists()
+    project.skills.add(skill)
+    return JsonResponse({'skill_id': skill.pk, 'id': skill.pk,
+                         'name': skill.name, 'created': created, 'added': added})
 
 
 @login_required
 @require_POST
-def skill_remove(req, pk, sid):
-    p = get_object_or_404(Project, pk=pk)
-    if p.owner_id != req.user.pk:
-        return JsonResponse({'error': 'Нет доступа.'}, status=403)
-    s = get_object_or_404(Skill, pk=sid)
-    if not p.skills.filter(pk=s.pk).exists():
-        return JsonResponse({'error': 'Навык не привязан.'}, status=404)
-    p.skills.remove(s)
+def skill_remove(request, pk, skill_id):
+    project = get_object_or_404(Project, pk=pk)
+    if project.owner_id != request.user.pk:
+        return JsonResponse({'error': 'Нет доступа.'}, status=HTTPStatus.FORBIDDEN)
+    skill = get_object_or_404(Skill, pk=skill_id)
+    if not project.skills.filter(pk=skill.pk).exists():
+        return JsonResponse({'error': 'Навык не привязан.'}, status=HTTPStatus.NOT_FOUND)
+    project.skills.remove(skill)
     return JsonResponse({'removed': True})

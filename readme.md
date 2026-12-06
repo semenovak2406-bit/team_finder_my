@@ -94,12 +94,6 @@ python manage.py createsuperuser
 
 ## Тестирование
 
-Запуск автоматических тестов:
-
-```bash
-python manage.py test
-```
-
 Проверка оформления кода:
 
 ```bash
