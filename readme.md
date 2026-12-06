@@ -92,7 +92,7 @@ python manage.py createsuperuser
 
 Административная панель доступна по адресу http://localhost:8000/admin/
 
-## Тестирование
+## Проверка качества кода
 
 Проверка оформления кода:
 
@@ -100,10 +100,14 @@ python manage.py createsuperuser
 python -m flake8 .
 ```
 
+Проверка сортировки импортов:
+
+```bash
+python -m isort . --check-only
+```
+
 Проверка миграций:
 
 ```bash
 python manage.py makemigrations --check --dry-run
 ```
-
-## Особенности реализации
